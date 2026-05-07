@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0a0a0f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TETRIS" />
+  <meta name="description" content="레트로 테트리스 PWA" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <title>TETRIS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0a0a0f;
+      font-family: 'Press Start 2P', monospace;
+      overflow: hidden;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #app {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      height: 100dvh;
+      padding: 8px 8px 0;
+      gap: 6px;
+      position: relative;
+    }
+    /* CRT scanlines */
+    #app::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px);
+      pointer-events: none;
+      z-index: 200;
+    }
+    h1 {
+      color: #ff2244;
+      font-size: clamp(13px, 3.5vw, 22px);
+      letter-spacing: 4px;
+      text-shadow: 0 0 10px #ff2244, 0 0 30px #ff2244aa;
+      animation: glow 2s ease-in-out infinite;
+      padding-top: 4px;
+    }
+    @keyframes glow {
+      0%,100% { text-shadow: 0 0 8px #ff2244, 0 0 20px #ff2244; }
+      50% { text-shadow: 0 0 20px #ff2244, 0 0 50px #ff2244, 0 0 80px #ff2244; }
+    }
+    @keyframes flash { 0%,100%{opacity:1} 50%{opacity:0.2} }
+    .flash { animation: flash 0.18s ease; }
+
+    #game-area {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      flex: 1;
+    }
+
+    #board-container {
+      display: grid;
+      border: 2px solid #ff2244;
+      box-shadow: 0 0 18px #ff224466, inset 0 0 18px rgba(255,34,68,0.04);
+      background: #060610;
+      gap: 1px;
+      padding: 3px;
+    }
+
+    .cell {
+      border-radius: 2px;
+      transition: background 0.04s;
+    }
+
+    #side {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 90px;
+    }
+
+    .panel {
+      border: 1px solid rgba(255,34,68,0.35);
+      background: rgba(255,34,68,0.04);
+      padding: 8px;
+      border-radius: 5px;
+    }
+    .panel-label {
+      color: #ff2244;
+      font-size: 6px;
+      letter-spacing: 2px;
+      margin-bottom: 6px;
+    }
+    .panel-value {
+      color: #fff;
+      font-size: 10px;
+    }
+
+    #next-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 16px);
+      grid-template-rows: repeat(4, 16px);
+      gap: 1px;
+    }
+    .next-cell {
+      width: 16px; height: 16px;
+      border-radius: 2px;
+    }
+
+    .hint {
+      font-size: 5.5px;
+      color: rgba(255,255,255,0.28);
+      line-height: 2.2;
+    }
+
+    /* Mobile controls */
+    #controls {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding-bottom: 10px;
+      width: 100%;
+    }
+    .ctrl-row { display: flex; gap: 6px; justify-content: center; }
+    .ctrl-btn {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: #fff;
+      border-radius: 10px;
+      width: 56px; height: 50px;
+      font-size: 18px;
+      font-family: 'Press Start 2P', monospace;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none;
+      user-select: none;
+      transition: background 0.1s, transform 0.05s;
+    }
+    .ctrl-btn:active {
+      background: rgba(255,34,68,0.25);
+      transform: scale(0.93);
+    }
+    .ctrl-btn.wide { width: 80px; font-size: 11px; }
+
+    /* Overlay */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      z-index: 100;
+    }
+    #overlay.hidden { display: none; }
+    .overlay-title {
+      color: #ff2244;
+      font-size: clamp(14px, 5vw, 26px);
+      letter-spacing: 3px;
+      animation: glow 1.5s infinite;
+      text-align: center;
+    }
+    .overlay-sub {
+      color: rgba(255,255,255,0.55);
+      font-size: clamp(7px, 2vw, 9px);
+      text-align: center;
+      line-height: 2.4;
+    }
+    .overlay-score {
+      color: #fff;
+      font-size: clamp(9px, 2.5vw, 13px);
+    }
+    #start-btn {
+      background: #ff2244;
+      border: none;
+      color: #fff;
+      padding: 14px 32px;
+      font-size: clamp(9px, 3vw, 13px);
+      font-family: 'Press Start 2P', monospace;
+      cursor: pointer;
+      border-radius: 6px;
+      box-shadow: 0 0 20px #ff224488;
+      letter-spacing: 2px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #start-btn:active { transform: scale(0.96); }
+
+    #install-banner {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #1a1a2e;
+      border-top: 1px solid #ff2244;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 300;
+      font-size: 7px;
+      color: #fff;
+      gap: 10px;
+    }
+    #install-banner.hidden { display: none; }
+    #install-btn {
+      background: #ff2244;
+      border: none;
+      color: #fff;
+      padding: 8px 14px;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #dismiss-btn {
+      background: none;
+      border: none;
+      color: rgba(255,255,255,0.4);
+      font-size: 14px;
+      cursor: pointer;
+      padding: 4px;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <h1>TETRIS</h1>
+
+  <div id="game-area">
+    <div id="board-container"></div>
+    <div id="side">
+      <div class="panel">
+        <div class="panel-label">NEXT</div>
+        <div id="next-grid"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-label">SCORE</div>
+        <div class="panel-value" id="score-val">0</div>
+      </div>
+      <div class="panel">
+        <div class="panel-label">LINES</div>
+        <div class="panel-value" id="lines-val">0</div>
+      </div>
+      <div class="panel">
+        <div class="panel-label">LEVEL</div>
+        <div class="panel-value" id="level-val">1</div>
+      </div>
+      <div class="hint">
+        ←→ 이동<br>
+        ↑ 회전<br>
+        ↓ 내리기<br>
+        ⬇⬇ 하드<br>
+        P 정지
+      </div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div class="ctrl-row">
+      <button class="ctrl-btn" id="btn-rotate">↑</button>
+    </div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn" id="btn-left">←</button>
+      <button class="ctrl-btn" id="btn-down">↓</button>
+      <button class="ctrl-btn" id="btn-right">→</button>
+    </div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn wide" id="btn-hard">⬇⬇</button>
+      <button class="ctrl-btn wide" id="btn-pause">⏸</button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div class="overlay-title" id="overlay-title">TETRIS</div>
+  <div class="overlay-sub" id="overlay-sub">레트로 테트리스<br><br>화살표키 또는<br>아래 버튼으로 조작</div>
+  <div class="overlay-score hidden" id="overlay-score"></div>
+  <button id="start-btn">START</button>
+</div>
+
+<div id="install-banner" class="hidden">
+  <div>📱 홈 화면에 설치하기</div>
+  <div style="display:flex;gap:6px;align-items:center">
+    <button id="install-btn">설치</button>
+    <button id="dismiss-btn">✕</button>
+  </div>
+</div>
+
+<script>
+// ─── Constants ───────────────────────────────────────────
+const W = 10, H = 20;
+const PIECES = {
+  I: { shape: [[1,1,1,1]], color: '#00f5ff' },
+  O: { shape: [[1,1],[1,1]], color: '#ffe600' },
+  T: { shape: [[0,1,0],[1,1,1]], color: '#cc00ff' },
+  S: { shape: [[0,1,1],[1,1,0]], color: '#00ff88' },
+  Z: { shape: [[1,1,0],[0,1,1]], color: '#ff2244' },
+  J: { shape: [[1,0,0],[1,1,1]], color: '#ff8800' },
+  L: { shape: [[0,0,1],[1,1,1]], color: '#0055ff' },
+};
+const KEYS = Object.keys(PIECES);
+const SCORE_TABLE = [0, 100, 300, 500, 800];
+
+// ─── State ───────────────────────────────────────────────
+let board, current, pos, nextPiece, score, lines, level, gameOver, started, paused, tickTimer, cellSize;
+
+// ─── DOM ─────────────────────────────────────────────────
+const boardEl = document.getElementById('board-container');
+const nextGrid = document.getElementById('next-grid');
+const scoreEl = document.getElementById('score-val');
+const linesEl = document.getElementById('lines-val');
+const levelEl = document.getElementById('level-val');
+const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlay-title');
+const overlaySub = document.getElementById('overlay-sub');
+const overlayScore = document.getElementById('overlay-score');
+const startBtn = document.getElementById('start-btn');
+const pauseBtn = document.getElementById('btn-pause');
+
+// ─── Sizing ──────────────────────────────────────────────
+function calcSize() {
+  const availH = window.innerHeight - 160; // controls + title
+  const availW = window.innerWidth - 120;  // side panel
+  cellSize = Math.floor(Math.min(availH / H, availW / W, 30));
+  cellSize = Math.max(cellSize, 20);
+  boardEl.style.gridTemplateColumns = `repeat(${W}, ${cellSize}px)`;
+  boardEl.style.gridTemplateRows = `repeat(${H}, ${cellSize}px)`;
+}
+
+function buildBoardDOM() {
+  boardEl.innerHTML = '';
+  for (let r = 0; r < H; r++) {
+    for (let c = 0; c < W; c++) {
+      const d = document.createElement('div');
+      d.className = 'cell';
+      d.id = `c${r}_${c}`;
+      d.style.width = cellSize + 'px';
+      d.style.height = cellSize + 'px';
+      boardEl.appendChild(d);
+    }
+  }
+}
+
+// ─── Helpers ─────────────────────────────────────────────
+const randPiece = () => { const k = KEYS[Math.floor(Math.random()*KEYS.length)]; return { ...PIECES[k], shape: PIECES[k].shape.map(r=>[...r]), type: k }; };
+const createBoard = () => Array.from({length:H}, ()=>Array(W).fill(null));
+const rotate = m => { const rows=m.length,cols=m[0].length; return Array.from({length:cols},(_,c)=>Array.from({length:rows},(_,r)=>m[rows-1-r][c])); };
+function isValid(b, shape, p) {
+  for (let r=0;r<shape.length;r++) for (let c=0;c<shape[r].length;c++) {
+    if (!shape[r][c]) continue;
+    const nr=p.y+r, nc=p.x+c;
+    if (nr<0||nr>=H||nc<0||nc>=W) return false;
+    if (b[nr][nc]) return false;
+  }
+  return true;
+}
+function placePiece(b, shape, p, color) {
+  const nb = b.map(r=>[...r]);
+  shape.forEach((row,r)=>row.forEach((v,c)=>{ if(v) nb[p.y+r][p.x+c]=color; }));
+  return nb;
+}
+function clearLines(b) {
+  const kept = b.filter(row=>row.some(c=>!c));
+  const cleared = H - kept.length;
+  return { board: [...Array.from({length:cleared},()=>Array(W).fill(null)), ...kept], linesCleared: cleared };
+}
+function ghostPos() {
+  if (!current) return null;
+  let gy = pos.y;
+  while (isValid(board, current.shape, {x:pos.x, y:gy+1})) gy++;
+  return {x:pos.x, y:gy};
+}
+function spawnPos(shape) {
+  return { x: Math.floor(W/2) - Math.floor(shape[0].length/2), y: 0 };
+}
+
+// ─── Render ──────────────────────────────────────────────
+function render() {
+  const display = board.map(r=>[...r]);
+  const gp = ghostPos();
+  if (current && gp && gp.y !== pos.y) {
+    current.shape.forEach((row,r)=>row.forEach((v,c)=>{
+      if (!v) return;
+      const gr=gp.y+r, gc=gp.x+c;
+      if (gr>=0&&gr<H&&gc>=0&&gc<W&&!display[gr][gc]) display[gr][gc]='ghost';
+    }));
+  }
+  if (current) {
+    current.shape.forEach((row,r)=>row.forEach((v,c)=>{
+      if (!v) return;
+      const br=pos.y+r, bc=pos.x+c;
+      if (br>=0&&br<H) display[br][bc]=current.color;
+    }));
+  }
+  for (let r=0;r<H;r++) for (let c=0;c<W;c++) {
+    const el = document.getElementById(`c${r}_${c}`);
+    if (!el) continue;
+    const cell = display[r][c];
+    if (cell === 'ghost') {
+      el.style.background = 'rgba(255,255,255,0.07)';
+      el.style.boxShadow = 'none';
+      el.style.border = '1px solid rgba(255,255,255,0.04)';
+    } else if (cell) {
+      el.style.background = cell;
+      el.style.boxShadow = `0 0 5px ${cell}88, inset 0 1px 0 rgba(255,255,255,0.28)`;
+      el.style.border = `1px solid ${cell}`;
+    } else {
+      el.style.background = 'rgba(255,255,255,0.015)';
+      el.style.boxShadow = 'none';
+      el.style.border = '1px solid rgba(255,255,255,0.025)';
+    }
+  }
+  // Next
+  nextGrid.innerHTML = '';
+  if (nextPiece) {
+    const g = Array.from({length:4},()=>Array(4).fill(null));
+    const or=Math.floor((4-nextPiece.shape.length)/2), oc=Math.floor((4-nextPiece.shape[0].length)/2);
+    nextPiece.shape.forEach((row,r)=>row.forEach((v,c)=>{ if(v) g[r+or][c+oc]=nextPiece.color; }));
+    g.forEach(row=>row.forEach(cell=>{
+      const d=document.createElement('div');
+      d.className='next-cell';
+      d.style.background=cell||'transparent';
+      d.style.boxShadow=cell?`0 0 4px ${cell}88`:'none';
+      d.style.border=cell?`1px solid ${cell}`:'none';
+      nextGrid.appendChild(d);
+    }));
+  }
+  scoreEl.textContent = score;
+  linesEl.textContent = lines;
+  levelEl.textContent = level;
+}
+
+// ─── Game Logic ──────────────────────────────────────────
+function lockPiece() {
+  const nb = placePiece(board, current.shape, pos, current.color);
+  const { board: cb, linesCleared } = clearLines(nb);
+  if (linesCleared > 0) {
+    boardEl.classList.add('flash');
+    setTimeout(()=>boardEl.classList.remove('flash'), 200);
+  }
+  board = cb;
+  lines += linesCleared;
+  level = Math.floor(lines / 10) + 1;
+  score += SCORE_TABLE[linesCleared] * level;
+  // Spawn next
+  const np = nextPiece;
+  const sp = spawnPos(np.shape);
+  if (!isValid(board, np.shape, sp)) {
+    gameOver = true;
+    current = null;
+    clearInterval(tickTimer);
+    render();
+    showOverlay('GAME OVER', '', true);
+    return;
+  }
+  current = np;
+  pos = sp;
+  nextPiece = randPiece();
+  render();
+}
+
+function tick() {
+  if (gameOver || paused || !current) return;
+  const np = { ...pos, y: pos.y + 1 };
+  if (isValid(board, current.shape, np)) { pos = np; render(); }
+  else lockPiece();
+}
+
+function resetTimer() {
+  clearInterval(tickTimer);
+  if (!gameOver && !paused && started) {
+    const speed = Math.max(80, 500 - (level-1)*40);
+    tickTimer = setInterval(tick, speed);
+  }
+}
+
+function startGame() {
+  board = createBoard();
+  score = 0; lines = 0; level = 1; gameOver = false; paused = false; started = true;
+  const first = randPiece();
+  pos = spawnPos(first.shape);
+  current = first;
+  nextPiece = randPiece();
+  overlay.classList.add('hidden');
+  render();
+  resetTimer();
+}
+
+function showOverlay(title, sub, isGameOver=false) {
+  overlayTitle.textContent = title;
+  overlaySub.textContent = sub;
+  overlaySub.className = sub ? 'overlay-sub' : 'overlay-sub hidden';
+  if (isGameOver) {
+    overlayScore.textContent = `SCORE: ${score}`;
+    overlayScore.classList.remove('hidden');
+    startBtn.textContent = 'RETRY';
+  } else {
+    overlayScore.classList.add('hidden');
+    startBtn.textContent = 'START';
+  }
+  overlay.classList.remove('hidden');
+}
+
+// ─── Controls ────────────────────────────────────────────
+function moveLeft() { if(!current||paused||gameOver) return; const np={...pos,x:pos.x-1}; if(isValid(board,current.shape,np)){pos=np;render();} }
+function moveRight() { if(!current||paused||gameOver) return; const np={...pos,x:pos.x+1}; if(isValid(board,current.shape,np)){pos=np;render();} }
+function moveDown() {
+  if(!current||paused||gameOver) return;
+  const np={...pos,y:pos.y+1};
+  if(isValid(board,current.shape,np)){pos=np;render();}
+  else lockPiece();
+}
+function rotatePiece() {
+  if(!current||paused||gameOver) return;
+  const r=rotate(current.shape);
+  if(isValid(board,r,pos)){current={...current,shape:r};render();}
+}
+function hardDrop() {
+  if(!current||paused||gameOver) return;
+  let ny=pos.y;
+  while(isValid(board,current.shape,{x:pos.x,y:ny+1})) ny++;
+  pos={...pos,y:ny};
+  render();
+  lockPiece();
+}
+function togglePause() {
+  if(!started||gameOver) return;
+  paused = !paused;
+  pauseBtn.textContent = paused ? '▶' : '⏸';
+  if (paused) { clearInterval(tickTimer); showOverlay('PAUSED',''); }
+  else { overlay.classList.add('hidden'); resetTimer(); }
+}
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (!started) return;
+  if (e.key==='p'||e.key==='P') { togglePause(); return; }
+  if (paused) return;
+  if (e.key==='ArrowLeft') { e.preventDefault(); moveLeft(); }
+  else if (e.key==='ArrowRight') { e.preventDefault(); moveRight(); }
+  else if (e.key==='ArrowDown') { e.preventDefault(); moveDown(); }
+  else if (e.key==='ArrowUp') { e.preventDefault(); rotatePiece(); }
+  else if (e.key===' ') { e.preventDefault(); hardDrop(); }
+});
+
+// Mobile buttons
+function addBtn(id, action) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', e=>{ e.preventDefault(); action(); }, {passive:false});
+  el.addEventListener('click', action);
+}
+addBtn('btn-left', moveLeft);
+addBtn('btn-right', moveRight);
+addBtn('btn-down', moveDown);
+addBtn('btn-rotate', rotatePiece);
+addBtn('btn-hard', hardDrop);
+addBtn('btn-pause', togglePause);
+
+startBtn.addEventListener('click', startGame);
+startBtn.addEventListener('touchstart', e=>{ e.preventDefault(); startGame(); }, {passive:false});
+
+// ─── Init ────────────────────────────────────────────────
+calcSize();
+buildBoardDOM();
+showOverlay('TETRIS', '레트로 테트리스\n\n화살표키 또는\n아래 버튼으로 조작');
+
+window.addEventListener('resize', ()=>{ calcSize(); buildBoardDOM(); render(); });
+
+// ─── Service Worker ──────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
+// ─── Install Banner ──────────────────────────────────────
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').classList.remove('hidden');
+});
+document.getElementById('install-btn').addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById('install-banner').classList.add('hidden');
+});
+document.getElementById('dismiss-btn').addEventListener('click', () => {
+  document.getElementById('install-banner').classList.add('hidden');
+});
+</script>
+</body>
+</html>

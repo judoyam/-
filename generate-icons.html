@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head><title>아이콘 생성기</title></head>
+<body>
+<canvas id="c192" width="192" height="192" style="display:none"></canvas>
+<canvas id="c512" width="512" height="512" style="display:none"></canvas>
+<a id="dl192" download="icon-192.png">192 다운로드</a><br>
+<a id="dl512" download="icon-512.png">512 다운로드</a>
+<script>
+function drawIcon(canvas) {
+  const ctx = canvas.getContext('2d');
+  const s = canvas.width;
+  // BG
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0,0,s,s);
+  // Border
+  ctx.strokeStyle = '#ff2244';
+  ctx.lineWidth = s*0.04;
+  ctx.strokeRect(s*0.05,s*0.05,s*0.9,s*0.9);
+  // Tetromino blocks (T-shape)
+  const bs = s * 0.16;
+  const colors = ['#00f5ff','#ff2244','#cc00ff','#ffe600'];
+  const blocks = [
+    [2,2],[3,2],[4,2],[3,1],   // T
+    [1,4],[2,4],[3,5],[2,5],   // S
+  ];
+  blocks.forEach(([bc,br],i)=>{
+    const x = bc*(bs+2) + s*0.08;
+    const y = br*(bs+2) + s*0.12;
+    ctx.fillStyle = colors[i%colors.length];
+    ctx.fillRect(x,y,bs,bs);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(x,y,bs,bs*0.25);
+    ctx.strokeStyle = colors[i%colors.length];
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x,y,bs,bs);
+  });
+  // Text
+  ctx.fillStyle = '#ff2244';
+  ctx.font = `bold ${s*0.12}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.shadowColor = '#ff2244';
+  ctx.shadowBlur = s*0.04;
+  ctx.fillText('TET', s/2, s*0.78);
+  ctx.fillText('RIS', s/2, s*0.92);
+}
+const c192 = document.getElementById('c192');
+const c512 = document.getElementById('c512');
+drawIcon(c192); drawIcon(c512);
+document.getElementById('dl192').href = c192.toDataURL('image/png');
+document.getElementById('dl512').href = c512.toDataURL('image/png');
+</script>
+</body>
+</html>
